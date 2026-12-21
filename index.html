@@ -19,7 +19,7 @@
 .checkoption input[type=checkbox]{appearance:auto!important;-webkit-appearance:checkbox!important;width:20px!important;height:20px!important;min-width:20px;margin:0 2px 0 0;accent-color:#2457c5;cursor:pointer;flex:0 0 20px}
 @media(max-width:420px){.checkgroup{grid-template-columns:1fr}}
 
-#login{position:fixed;inset:0;background:#101827;display:none;align-items:center;justify-content:center;padding:20px;z-index:50}#login.open{display:flex}
+#login{position:fixed;inset:0;background:#101827;display:flex;align-items:center;justify-content:center;padding:20px;z-index:50}#login.hide{display:none}
 .loginbox{background:#fff;border-radius:16px;padding:26px;width:min(380px,100%)}.loginbox h1{margin:0 0 4px;font-size:22px}.loginbox p{margin:0 0 18px;color:var(--muted);font-size:13px}
 .loginbox .field{margin-bottom:12px}.loginbox .btn{width:100%;padding:12px;font-size:14px}#loginMsg{color:#bd3444;font-size:12px;min-height:18px;margin:8px 0}.linkbtn{background:none;border:0;color:#3455d1;font-size:12px;cursor:pointer;margin-top:10px;padding:0}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#182235;color:#fff;padding:11px 16px;border-radius:10px;font-size:12px;max-width:90%;display:none;z-index:60}#toast.show{display:block}
@@ -29,7 +29,7 @@
 <div id="login"><form class="loginbox" id="loginForm"><h1>TAL MANAGER</h1><p>Sign in with your staff account</p>
 <div class="field"><label>Email</label><input id="loginEmail" type="email" autocomplete="username" required></div>
 <div class="field"><label>Password</label><input id="loginPass" type="password" autocomplete="current-password" required></div>
-<div id="loginMsg"></div><button class="btn" id="loginBtn">Sign in</button><button type="button" class="linkbtn" onclick="cloudForgot()">Forgot password?</button></form></div>
+<div id="loginMsg">Loading… If this message stays, some app files did not load. Check that index.html, cloud.js and firebase-config.js are all uploaded.</div><button class="btn" id="loginBtn">Sign in</button><button type="button" class="linkbtn" onclick="cloudForgot()">Forgot password?</button></form></div>
 <div class="app">
 <aside class="side">
   <div class="brand" id="brand">TAL MANAGER</div><div class="subbrand">Academy & Personal Finance</div>
