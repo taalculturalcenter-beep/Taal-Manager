@@ -9,4 +9,4 @@ window.FIREBASE_CONFIG = {
 };
 
 // Google Drive backup will be configured separately.
-window.GOOGLE_WEB_CLIENT_ID = "481684568884-ut5adib8tm3c4nbnll1fc3r3bmc9befl.apps.googleusercontent.com";
+window.GOOGLE_WEB_CLIENT_ID = "PASTE_WEB_CLIENT_ID.apps.googleusercontent.com";

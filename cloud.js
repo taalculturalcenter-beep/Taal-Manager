@@ -150,6 +150,35 @@
     scheduleRender();
   };
 
+  const campusId = n => encodeURIComponent(n).replace(/[\/.#$\[\]]/g, '_');
+
+  window.cloudRenameCampus = async function (oldName, newName) {
+    if (!isAdmin()) throw new Error('Only an admin can edit campuses.');
+    newName = (newName || '').trim();
+    if (!newName) throw new Error('Enter a campus name.');
+    await fs.collection('campuses').doc(campusId(newName)).set({ name: newName, active: true, createdAt: Date.now() });
+    await fs.collection('campuses').doc(campusId(oldName)).delete();
+    ['students', 'attendance', 'fees', 'transactions'].forEach(c =>
+      (db[c] || []).forEach(r => { if ((r.campus || 'Sector 18') === oldName) r.campus = newName; }));
+    campusList = campusList.map(c => c === oldName ? newName : c).sort((a, b) => a.localeCompare(b));
+    if (campus === oldName) campus = newName;
+    save();
+    refreshCampusFilter();
+    scheduleRender();
+  };
+
+  window.cloudRemoveCampus = async function (name) {
+    if (!isAdmin()) throw new Error('Only an admin can remove campuses.');
+    const used = ['students', 'attendance', 'fees', 'transactions']
+      .some(c => (db[c] || []).some(r => (r.campus || 'Sector 18') === name));
+    if (used) throw new Error('"' + name + '" still has students or records. Move or delete them first, or rename the campus instead.');
+    await fs.collection('campuses').doc(campusId(name)).delete();
+    campusList = campusList.filter(c => c !== name);
+    if (campus === name) campus = campusList[0];
+    refreshCampusFilter();
+    scheduleRender();
+  };
+
   // Called by the original app's save(): writes only what changed.
   window.cloudSave = function () {
     if (!me) return;
