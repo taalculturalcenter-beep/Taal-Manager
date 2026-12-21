@@ -1,4 +1,4 @@
-/* Tal Manager — cloud layer: login, roles, live sync (Firestore), staff admin, Google Drive backup.
+/* TAAL Manager — cloud layer: login, roles, live sync (Firestore), staff admin, Google Drive backup.
    Works on top of the original app code: the app keeps using the in-memory `db` object and calling save();
    this file loads/saves that data to the cloud instead of localStorage. */
 (function () {
@@ -12,7 +12,7 @@
     fees: r => r.studentId + '_' + r.month,
     transactions: r => r.id
   };
-  const ADMIN_PAGES = ['dashboard', 'students', 'attendance', 'fees', 'income', 'expenses', 'reports', 'staff', 'settings'];
+  const ADMIN_PAGES = ['dashboard', 'students', 'attendance', 'fees', 'income', 'expenses', 'reports', 'staff', 'campuses', 'settings'];
   const STAFF_PAGES = ['students', 'attendance', 'fees'];
   let me = null, auth, fs, unsubs = [], synced = {}, staff = [], allowed = STAFF_PAGES, home = 'attendance', renderTimer;
 
@@ -30,8 +30,8 @@
   }
 
   /* ---------- Login ---------- */
-  function showLogin(msg) { q('#login').classList.remove('hide'); q('#loginMsg').textContent = msg || ''; q('#loginBtn').disabled = false; }
-  function hideLogin() { q('#login').classList.add('hide'); }
+  function showLogin(msg) { q('#login').classList.add('open'); q('#loginMsg').textContent = msg || ''; q('#loginBtn').disabled = false; }
+  function hideLogin() { q('#login').classList.remove('open'); }
   function loginError(e) {
     const c = e && e.code || '';
     if (/invalid-credential|wrong-password|user-not-found|invalid-email/.test(c)) return 'Wrong email or password.';
@@ -83,7 +83,7 @@
     q('#exportBtn').style.display = adm ? '' : 'none';
     q('#accountFilter').style.display = adm ? '' : 'none';
     const cf = q('#campusFilter');
-    if (!adm && me.campus !== 'All') { campus = me.campus; cf.value = campus; cf.disabled = true; } else cf.disabled = false;
+    if (!adm) me.campus = 'All'; cf.disabled = false; refreshCampusFilter();
     account = 'All'; page = home;
     nav.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.page === page));
   }
@@ -101,9 +101,7 @@
   /* ---------- Live sync ---------- */
   function listen() {
     const scoped = c => {
-      let r = fs.collection(c);
-      if (!isAdmin() && me.campus !== 'All') r = r.where('campus', '==', me.campus);
-      return r;
+      return fs.collection(c);
     };
     Object.keys(COLS).forEach(c => {
       if (c === 'transactions' && !isAdmin()) return; // staff never read the ledger
@@ -114,9 +112,19 @@
       }, e => toast('Sync problem (' + c + '): ' + e.message)));
     });
     unsubs.push(fs.collection('settings').doc('main').onSnapshot(d => {
-      if (d.exists) { db.settings = Object.assign({ name: 'TAL MANAGER' }, d.data()); synced.settings = stable(db.settings); }
-      q('#brand').textContent = db.settings.name || 'TAL MANAGER'; scheduleRender();
+      if (d.exists) { db.settings = Object.assign({ name: 'TAAL Manager' }, d.data()); synced.settings = stable(db.settings); }
+      q('#brand').textContent = db.settings.name || 'TAAL Manager'; scheduleRender();
     }));
+    unsubs.push(fs.collection('campuses').onSnapshot(async s => {
+      campusList = s.docs.map(d => d.data()).filter(x => x.active !== false).map(x => x.name).filter(Boolean).sort((a,b)=>a.localeCompare(b));
+      if (!campusList.length && isAdmin()) {
+        for (const name of ['Sector 18','Sector 11']) await fs.collection('campuses').doc(encodeURIComponent(name)).set({name,active:true,createdAt:Date.now()});
+        return;
+      }
+      if (!campusList.length) campusList = ['Sector 18','Sector 11'];
+      if (!campusList.includes(campus)) campus = campusList[0];
+      refreshCampusFilter(); scheduleRender();
+    }, e => toast('Campus list could not load: '+e.message)));
     if (isAdmin()) unsubs.push(fs.collection('users').onSnapshot(s => { staff = s.docs.map(d => d.data()); if (page === 'staff') scheduleRender(); }));
   }
 
@@ -163,16 +171,16 @@
   function staffPage() {
     header('Staff & Access', 'Create logins for your team and control what each person can do.');
     const rows = staff.slice().sort((a, b) => (a.name || '').localeCompare(b.name || '')).map(u => `<tr>
-      <td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${u.role === 'admin' ? 'Admin' : 'Staff'}</td><td>${esc(u.campus)}</td>
+      <td><b>${esc(u.name)}</b></td><td>${esc(u.email)}</td><td>${u.role === 'admin' ? 'Admin' : 'Staff'}</td><td>All campuses</td>
       <td><span class="pill ${u.active === false ? 'unpaid' : 'paid'}">${u.active === false ? 'Disabled' : 'Active'}</span></td>
       <td>${u.uid === me.uid ? '<span class="muted">You</span>' :
         `<button class="btn small secondary" onclick="editStaff('${u.uid}')">Edit</button> <button class="btn small secondary" onclick="toggleStaff('${u.uid}')">${u.active === false ? 'Enable' : 'Disable'}</button> <button class="btn small dark" onclick="resetStaffPw('${esc(u.email)}')">Reset password</button>`}</td></tr>`).join('');
-    q('#pageContent').innerHTML = `<div class="notice">Admins see everything. Staff see only Students, Attendance and Tuition Fees for their campus. They cannot see income, expenses, reports, settings, or delete students.</div>
+    q('#pageContent').innerHTML = `<div class="notice">Admins see everything. Staff can switch between all campuses and see Students, Attendance and Tuition Fees. They cannot see income, expenses, reports, settings, or delete students.</div>
       <div class="sectionhead"><h3>Team members</h3><button class="btn" onclick="addStaff()">+ Add staff</button></div>
       <div class="card"><div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Campus</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="empty">No team members yet.</td></tr>'}</tbody></table></div></div>`;
   }
   window.addStaff = function () {
-    openModal('Add staff login', `<form id="stf"><div class="formgrid">${field('Full name', 'name', '')}${field('Email', 'email', '', 'email')}${field('Temporary password (min 6 characters)', 'password', '', 'text')}${selectField('Role', 'role', ['staff', 'admin'], 'staff')}${selectField('Campus', 'campus', ['Sector 18', 'Sector 11', 'All'], 'Sector 18')}</div><div class="formactions"><button class="btn">Create login</button></div></form>`);
+    openModal('Add staff login', `<form id="stf"><div class="formgrid">${field('Full name', 'name', '')}${field('Email', 'email', '', 'email')}${field('Temporary password (min 6 characters)', 'password', '', 'text')}${selectField('Role', 'role', ['staff', 'admin'], 'staff')}<div class="field"><label>Campus access</label><input value="All campuses" disabled></div></div><div class="formactions"><button class="btn">Create login</button></div></form>`);
     q('#stf').onsubmit = async e => {
       e.preventDefault();
       const v = Object.fromEntries(new FormData(e.target)), email = v.email.trim();
@@ -181,7 +189,7 @@
         // A second Firebase app instance creates the login so the admin stays signed in.
         const app2 = firebase.apps.find(a => a.name === 'sec') || firebase.initializeApp(CFG, 'sec');
         const cred = await app2.auth().createUserWithEmailAndPassword(email, v.password);
-        await fs.collection('users').doc(cred.user.uid).set({ uid: cred.user.uid, name: v.name.trim(), email: email.toLowerCase(), role: v.role, campus: v.campus, active: true, createdAt: Date.now() });
+        await fs.collection('users').doc(cred.user.uid).set({ uid: cred.user.uid, name: v.name.trim(), email: email.toLowerCase(), role: v.role, campus: 'All', active: true, createdAt: Date.now() });
         await app2.auth().signOut(); closeModal();
         alert('Login created. Give ' + v.name + ' this email and temporary password. They can use "Forgot password" to set their own.');
       } catch (err) { alert(err.code === 'auth/email-already-in-use' ? 'That email already has a login.' : 'Could not create login: ' + err.message); }
@@ -189,10 +197,10 @@
   };
   window.editStaff = function (uid) {
     const u = staff.find(x => x.uid === uid); if (!u) return;
-    openModal('Edit ' + u.name, `<form id="stf"><div class="formgrid">${field('Full name', 'name', u.name)}${selectField('Role', 'role', ['staff', 'admin'], u.role)}${selectField('Campus', 'campus', ['Sector 18', 'Sector 11', 'All'], u.campus)}</div><div class="formactions"><button class="btn">Save</button></div></form>`);
+    openModal('Edit ' + u.name, `<form id="stf"><div class="formgrid">${field('Full name', 'name', u.name)}${selectField('Role', 'role', ['staff', 'admin'], u.role)}<div class="field"><label>Campus access</label><input value="All campuses" disabled></div></div><div class="formactions"><button class="btn">Save</button></div></form>`);
     q('#stf').onsubmit = async e => {
       e.preventDefault(); const v = Object.fromEntries(new FormData(e.target));
-      try { await fs.collection('users').doc(uid).update({ name: v.name.trim(), role: v.role, campus: v.campus }); closeModal(); } catch (err) { alert(err.message); }
+      try { await fs.collection('users').doc(uid).update({ name: v.name.trim(), role: v.role, campus: 'All' }); closeModal(); } catch (err) { alert(err.message); }
     };
   };
   window.toggleStaff = async function (uid) {
@@ -207,7 +215,7 @@
 
   /* ---------- Google Drive backup (admin) ---------- */
   const SCOPE = 'https://www.googleapis.com/auth/drive.file';
-  const payload = () => ({ students: db.students, attendance: db.attendance, fees: db.fees, transactions: db.transactions, settings: db.settings, exportedAt: new Date().toISOString(), exportedBy: me.email });
+  const payload = () => ({ students: db.students, attendance: db.attendance, fees: db.fees, transactions: db.transactions, settings: db.settings, campuses: campusList, exportedAt: new Date().toISOString(), exportedBy: me.email });
   const loadScript = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
 
   async function driveToken() {
@@ -231,21 +239,21 @@
     return r;
   }
   async function driveFolder(tok) {
-    const query = encodeURIComponent("name='Tal Manager Backups' and mimeType='application/vnd.google-apps.folder' and trashed=false");
+    const query = encodeURIComponent("name='TAAL Manager Backups' and mimeType='application/vnd.google-apps.folder' and trashed=false");
     const f = await (await gfetch(tok, 'https://www.googleapis.com/drive/v3/files?fields=files(id)&q=' + query)).json();
     if (f.files && f.files[0]) return f.files[0].id;
-    const c = await (await gfetch(tok, 'https://www.googleapis.com/drive/v3/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Tal Manager Backups', mimeType: 'application/vnd.google-apps.folder' }) })).json();
+    const c = await (await gfetch(tok, 'https://www.googleapis.com/drive/v3/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'TAAL Manager Backups', mimeType: 'application/vnd.google-apps.folder' }) })).json();
     return c.id;
   }
   window.driveBackup = async function () {
     try {
       toast('Signing in to Google…');
       const tok = await driveToken(), folder = await driveFolder(tok);
-      const name = 'tal-manager-backup-' + today() + '-' + new Date().toTimeString().slice(0, 5).replace(':', '') + '.json', b = 'tal' + Date.now();
+      const name = 'taal-manager-backup-' + today() + '-' + new Date().toTimeString().slice(0, 5).replace(':', '') + '.json', b = 'tal' + Date.now();
       const body = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [folder], mimeType: 'application/json' })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(payload())}\r\n--${b}--`;
       await gfetch(tok, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body });
       db.settings.lastBackup = Date.now(); save(); render();
-      alert('Backup saved to Google Drive: Tal Manager Backups / ' + name);
+      alert('Backup saved to Google Drive: TAAL Manager Backups / ' + name);
     } catch (e) { alert('Backup failed: ' + e.message + '\nYou can still use "Share backup file" and choose Google Drive.'); }
   };
   window.driveRestoreList = async function () {
@@ -268,7 +276,7 @@
     } catch (e) { alert('Restore failed: ' + e.message); }
   };
   window.shareBackup = async function () {
-    const name = 'tal-manager-backup-' + today() + '.json', P = window.Capacitor && Capacitor.Plugins;
+    const name = 'taal-manager-backup-' + today() + '.json', P = window.Capacitor && Capacitor.Plugins;
     if (P && P.Filesystem && P.Share) {
       try {
         const f = await P.Filesystem.writeFile({ path: name, data: JSON.stringify(payload(), null, 2), directory: 'CACHE', encoding: 'utf8' });
@@ -282,7 +290,7 @@
     _settings();
     if (!isAdmin()) return;
     const last = db.settings.lastBackup ? new Date(db.settings.lastBackup).toLocaleString() : 'never';
-    q('#pageContent').insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:14px"><h3>Google Drive backup</h3><p class="muted">Last Drive backup: <b>${last}</b>. Backups go to a Drive folder called “Tal Manager Backups”. Back up at least once a week.</p><div class="actions"><button class="btn" onclick="driveBackup()">Back up to Google Drive</button><button class="btn secondary" onclick="driveRestoreList()">Restore from Drive</button><button class="btn secondary" onclick="shareBackup()">Share backup file…</button></div></div>`);
+    q('#pageContent').insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:14px"><h3>Google Drive backup</h3><p class="muted">Last Drive backup: <b>${last}</b>. Backups go to a Drive folder called “TAAL Manager Backups”. Back up at least once a week.</p><div class="actions"><button class="btn" onclick="driveBackup()">Back up to Google Drive</button><button class="btn secondary" onclick="driveRestoreList()">Restore from Drive</button><button class="btn secondary" onclick="shareBackup()">Share backup file…</button></div></div>`);
   };
   function staleNotice() {
     const last = db.settings.lastBackup, days = last ? (Date.now() - last) / 864e5 : 999;
@@ -294,12 +302,9 @@
   function init() {
     q('#loginForm').addEventListener('submit', window.cloudLogin);
     if (!configured) { showLogin('Firebase is not set up yet. Open www/firebase-config.js and paste your project settings (see README).'); q('#loginBtn').disabled = true; return; }
-    try {
-      q('#loginMsg').textContent = '';
-      firebase.initializeApp(CFG); auth = firebase.auth(); fs = firebase.firestore();
-      fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
-      auth.onAuthStateChanged(onAuth);
-    } catch (e) { showLogin('Could not start: ' + e.message + ' (check your internet connection, then reload).'); q('#loginBtn').disabled = true; }
+    firebase.initializeApp(CFG); auth = firebase.auth(); fs = firebase.firestore();
+    fs.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+    auth.onAuthStateChanged(onAuth);
   }
   init();
 })();
