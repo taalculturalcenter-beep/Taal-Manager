@@ -136,6 +136,20 @@
     if (isAdmin()) unsubs.push(fs.collection('users').onSnapshot(s => { staff = s.docs.map(d => d.data()); if (page === 'staff') scheduleRender(); }));
   }
 
+  // Campus creation must run inside this cloud layer, where Firestore (fs) is defined.
+  window.cloudAddCampus = async function (name) {
+    if (!isAdmin()) throw new Error('Only an admin can add campuses.');
+    if (!name || !name.trim()) throw new Error('Enter a campus name.');
+    name = name.trim();
+    const id = encodeURIComponent(name).replace(/[\/.#$\[\]]/g, '_');
+    await fs.collection('campuses').doc(id).set({ name, active: true, createdAt: Date.now() });
+    if (!campusList.includes(name)) campusList.push(name);
+    campusList.sort((a, b) => a.localeCompare(b));
+    campus = name;
+    refreshCampusFilter();
+    scheduleRender();
+  };
+
   // Called by the original app's save(): writes only what changed.
   window.cloudSave = function () {
     if (!me) return;
