@@ -13,7 +13,7 @@
     transactions: r => r.id
   };
   const ADMIN_PAGES = ['dashboard', 'students', 'attendance', 'fees', 'income', 'expenses', 'reports', 'staff', 'campuses', 'settings'];
-  const STAFF_PAGES = ['students', 'attendance', 'fees'];
+  const STAFF_PAGES = ['students', 'attendance', 'fees', 'expenses'];
   let me = null, auth, fs, unsubs = [], synced = {}, staff = [], allowed = STAFF_PAGES, home = 'attendance', renderTimer;
 
   const isAdmin = () => !!me && me.role === 'admin';
@@ -104,7 +104,15 @@
       return fs.collection(c);
     };
     Object.keys(COLS).forEach(c => {
-      if (c === 'transactions' && !isAdmin()) return; // staff never read the ledger
+      if (c === 'transactions' && !isAdmin()) {
+        // Staff can read expense entries only; income ledger remains admin-only.
+        unsubs.push(fs.collection('transactions').where('type', '==', 'Expense').onSnapshot(s => {
+          const arr = [], m = new Map();
+          s.forEach(d => { const r = d.data(); arr.push(r); m.set(docId(COLS.transactions(r)), stable(r)); });
+          db.transactions = arr; synced.transactions = m; scheduleRender();
+        }, e => toast('Sync problem (expenses): ' + e.message)));
+        return;
+      }
       unsubs.push(scoped(c).onSnapshot(s => {
         const arr = [], m = new Map();
         s.forEach(d => { const r = d.data(); arr.push(r); m.set(docId(COLS[c](r)), stable(r)); });
@@ -175,7 +183,7 @@
       <td><span class="pill ${u.active === false ? 'unpaid' : 'paid'}">${u.active === false ? 'Disabled' : 'Active'}</span></td>
       <td>${u.uid === me.uid ? '<span class="muted">You</span>' :
         `<button class="btn small secondary" onclick="editStaff('${u.uid}')">Edit</button> <button class="btn small secondary" onclick="toggleStaff('${u.uid}')">${u.active === false ? 'Enable' : 'Disable'}</button> <button class="btn small dark" onclick="resetStaffPw('${esc(u.email)}')">Reset password</button>`}</td></tr>`).join('');
-    q('#pageContent').innerHTML = `<div class="notice">Admins see everything. Staff can switch between all campuses and see Students, Attendance and Tuition Fees. They cannot see income, expenses, reports, settings, or delete students.</div>
+    q('#pageContent').innerHTML = `<div class="notice">Admins see everything. Staff can switch between all campuses and access Students, Attendance, Tuition Fees and Expenses. Staff can add expense entries but cannot edit, delete or void financial records.</div>
       <div class="sectionhead"><h3>Team members</h3><button class="btn" onclick="addStaff()">+ Add staff</button></div>
       <div class="card"><div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Campus</th><th>Status</th><th>Action</th></tr></thead><tbody>${rows || '<tr><td colspan="6" class="empty">No team members yet.</td></tr>'}</tbody></table></div></div>`;
   }

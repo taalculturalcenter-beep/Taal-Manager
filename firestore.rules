@@ -26,13 +26,23 @@ service cloud.firestore {
     }
     match /fees/{id} {
       allow read: if signedIn();
-      allow create, update: if signedIn();
+      allow create: if signedIn();
+      allow update: if isAdmin() || (signedIn()
+        && request.resource.data.studentId == resource.data.studentId
+        && request.resource.data.month == resource.data.month
+        && request.resource.data.campus == resource.data.campus
+        && request.resource.data.paid is number
+        && request.resource.data.paid >= resource.data.paid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['paid','date','method','status']));
       allow delete: if isAdmin();
     }
     match /transactions/{id} {
-      allow read, delete: if isAdmin();
-      allow create: if isAdmin() || (signedIn() && request.resource.data.type == 'Income'
-        && request.resource.data.category in ['Tuition Fees', 'Admission Fees'] && request.resource.data.amount > 0);
+      allow read: if isAdmin() || (signedIn() && resource.data.type == 'Expense');
+      allow delete: if isAdmin();
+      allow create: if isAdmin() || (signedIn() && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && (request.resource.data.type == 'Expense'
+          || (request.resource.data.type == 'Income' && request.resource.data.category in ['Tuition Fees', 'Admission Fees'])));
       allow update: if false;
     }
     match /settings/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
