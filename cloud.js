@@ -8,7 +8,7 @@
   const q = s => document.querySelector(s);
   const COLS = {
     students: r => r.id,
-    attendance: r => r.studentId + '_' + r.date,
+    attendance: r => r.studentId + '_' + r.date + (r.course ? '_' + r.course : ''),
     fees: r => r.studentId + '_' + r.month,
     transactions: r => r.id
   };
@@ -94,7 +94,7 @@
     if (!allowed.includes(page)) page = home;
     if (page === 'staff') return staffPage();
     _render();
-    if (isAdmin() && page === 'dashboard') staleNotice();
+    if (isAdmin()) staleNotice();
   };
   const scheduleRender = () => { clearTimeout(renderTimer); renderTimer = setTimeout(() => window.render(), 80); };
 
@@ -344,9 +344,11 @@
     q('#pageContent').insertAdjacentHTML('beforeend', `<div class="card" style="margin-top:14px"><h3>Google Drive backup</h3><p class="muted">Last Drive backup: <b>${last}</b>. Backups go to a Drive folder called “TAAL Manager Backups”. Back up at least once a week.</p><div class="actions"><button class="btn" onclick="driveBackup()">Back up to Google Drive</button><button class="btn secondary" onclick="driveRestoreList()">Restore from Drive</button><button class="btn secondary" onclick="shareBackup()">Share backup file…</button></div></div>`);
   };
   function staleNotice() {
-    const last = db.settings.lastBackup, days = last ? (Date.now() - last) / 864e5 : 999;
-    if (days < 7) return;
-    q('#pageContent').insertAdjacentHTML('afterbegin', `<div class="notice" style="background:#fff6df;border-color:#f3e0a8;color:#7a5608">${last ? 'Your last Google Drive backup was ' + Math.floor(days) + ' days ago.' : 'You have no Google Drive backup yet.'} <a href="#" onclick="setPage('settings');return false"><b>Back up now</b></a></div>`);
+    const last = db.settings.lastBackup, hrs = last ? (Date.now() - last) / 36e5 : Infinity;
+    if (hrs < 24 || window._backupBannerHidden) return;
+    const age = !last ? 'You have no Google Drive backup yet.'
+      : 'Your last Google Drive backup was ' + (hrs < 48 ? Math.floor(hrs) + ' hours' : Math.floor(hrs / 24) + ' days') + ' ago.';
+    q('#pageContent').insertAdjacentHTML('afterbegin', `<div class="notice" style="background:#fff6df;border-color:#f3e0a8;color:#7a5608;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span style="flex:1;min-width:180px">${age}</span><button class="btn small" onclick="driveBackup()">Back up now</button> <button class="btn small secondary" onclick="window._backupBannerHidden=true;render()">Later</button></div>`);
   }
 
   /* ---------- Start ---------- */

@@ -1,5 +1,5 @@
 // Keeps the app opening instantly and even offline. Data itself is cached by Firestore.
-const C='taal-shell-v3';
+const C='taal-shell-v5';
 self.addEventListener('install',()=>self.skipWaiting());
 self.addEventListener('activate',e=>e.waitUntil(clients.claim()));
 self.addEventListener('fetch',e=>{
